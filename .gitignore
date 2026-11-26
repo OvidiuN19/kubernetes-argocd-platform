@@ -1,0 +1,26 @@
+# OS files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# IDE
+.vscode/
+.idea/
+
+# Temporary files
+*.tmp
+*.log
+*.bak
+
+# Environment files
+.env
+.env.*
+
+# Kubernetes local files
+.kube/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
