@@ -1,0 +1,94 @@
+name: Docker Build and Push
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'app-v1/**'
+      - 'app-v2/**'
+      - 'app-v3/**'
+      - '.github/workflows/docker-publish.yml'
+
+  workflow_dispatch:
+
+jobs:
+  detect-changes:
+    runs-on: ubuntu-latest
+    outputs:
+      v1: ${{ steps.filter.outputs.v1 }}
+      v2: ${{ steps.filter.outputs.v2 }}
+      v3: ${{ steps.filter.outputs.v3 }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect changed versions
+        id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "v1=true" >> "$GITHUB_OUTPUT"
+            echo "v2=true" >> "$GITHUB_OUTPUT"
+            echo "v3=true" >> "$GITHUB_OUTPUT"
+          else
+            CHANGED_FILES=$(git diff --name-only "$BEFORE" "$SHA")
+
+            if grep -q '^app-v1/' <<< "$CHANGED_FILES"; then
+              echo "v1=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "v1=false" >> "$GITHUB_OUTPUT"
+            fi
+
+            if grep -q '^app-v2/' <<< "$CHANGED_FILES"; then
+              echo "v2=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "v2=false" >> "$GITHUB_OUTPUT"
+            fi
+
+            if grep -q '^app-v3/' <<< "$CHANGED_FILES"; then
+              echo "v3=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "v3=false" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
+  build-and-push:
+    needs: detect-changes
+    runs-on: ubuntu-latest
+
+    strategy:
+      matrix:
+        version: [v1, v2, v3]
+
+    steps:
+      - name: Checkout repository
+        if: github.event_name == 'workflow_dispatch' || needs.detect-changes.outputs[matrix.version] == 'true'
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        if: github.event_name == 'workflow_dispatch' || needs.detect-changes.outputs[matrix.version] == 'true'
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Docker Hub
+        if: github.event_name == 'workflow_dispatch' || needs.detect-changes.outputs[matrix.version] == 'true'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push Docker image
+        if: github.event_name == 'workflow_dispatch' || needs.detect-changes.outputs[matrix.version] == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: ./app-${{ matrix.version }}
+          push: true
+          tags: |
+            ovidiun19/kubernetes-argocd-platform:${{ matrix.version }}
+            ovidiun19/kubernetes-argocd-platform:${{ matrix.version }}-${{ github.sha }}
