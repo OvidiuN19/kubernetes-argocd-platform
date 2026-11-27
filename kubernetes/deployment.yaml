@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
         - name: kubernetes-dashboard
-          image: kubernetes-dashboard:v1
+          image: ovidiun19/kubernetes-argocd-platform:v1
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 80
